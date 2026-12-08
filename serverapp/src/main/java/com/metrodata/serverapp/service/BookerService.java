@@ -12,6 +12,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Locale;
 import java.util.UUID;
 
 @Service
@@ -39,6 +40,7 @@ public class BookerService {
     public BookerResponse createBooker(BookerRequest request) {
 
         Booker booker = bookerMapper.toEntity(request);
+        booker.setEmail(normalizeEmail(request.getEmail()));
         Booker savedBooker = bookerRepository.save(booker);
 
         return bookerMapper.toResponse(savedBooker);
@@ -51,6 +53,7 @@ public class BookerService {
                 .orElseThrow(() -> new ResourceNotFoundException("Booker not found."));
 
         bookerMapper.updateEntityFromRequest(request, existingBooker);
+        existingBooker.setEmail(normalizeEmail(request.getEmail()));
         Booker savedBooker = bookerRepository.save(existingBooker);
 
         return bookerMapper.toResponse(savedBooker);
@@ -64,5 +67,9 @@ public class BookerService {
         }
 
         bookerRepository.deleteById(id);
+    }
+
+    private String normalizeEmail(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
     }
 }
