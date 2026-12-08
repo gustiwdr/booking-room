@@ -4,6 +4,7 @@ import com.metrodata.serverapp.dto.request.RoomRequest;
 import com.metrodata.serverapp.dto.response.RoomResponse;
 import com.metrodata.serverapp.entity.Facility;
 import com.metrodata.serverapp.entity.Room;
+import com.metrodata.serverapp.exception.ResourceInUseException;
 import com.metrodata.serverapp.exception.ResourceNotFoundException;
 import com.metrodata.serverapp.mapper.RoomMapper;
 import com.metrodata.serverapp.repository.BookingRepository;
@@ -82,7 +83,7 @@ public class RoomService {
                 .orElseThrow(() -> new ResourceNotFoundException("Room not found."));
 
         if (bookingRepository.existsByRoomsId(id)) {
-            throw new IllegalStateException("Cannot delete room because it is associated with existing bookings.");
+            throw new ResourceInUseException("Cannot delete room because it is associated with existing bookings.");
         }
 
         // lepaskan relasi dua arah sebelum room dihapus
