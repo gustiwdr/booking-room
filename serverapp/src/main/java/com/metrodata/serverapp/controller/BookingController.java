@@ -51,6 +51,11 @@ public class BookingController {
         return ResponseEntity.ok(bookingService.updateBooking(id, request));
     }
 
+    @PostMapping("/{id}/cancel")
+    public ResponseEntity<BookingResponse> cancelBooking(@PathVariable UUID id) {
+        return ResponseEntity.ok(bookingService.cancelBooking(id));
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<BookingResponse> deleteBooking(@PathVariable UUID id) {
         bookingService.deleteBooking(id);

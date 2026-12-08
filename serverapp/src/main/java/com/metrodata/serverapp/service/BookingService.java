@@ -7,6 +7,7 @@ import com.metrodata.serverapp.dto.response.BookingResponse;
 import com.metrodata.serverapp.entity.Booker;
 import com.metrodata.serverapp.entity.Booking;
 import com.metrodata.serverapp.entity.Room;
+import com.metrodata.serverapp.exception.ResourceInUseException;
 import com.metrodata.serverapp.exception.ResourceNotFoundException;
 import com.metrodata.serverapp.mapper.BookerMapper;
 import com.metrodata.serverapp.mapper.BookingMapper;
@@ -17,12 +18,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -51,7 +50,7 @@ public class BookingService {
     }
 
     @ActiveOnly
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public BookingResponse createBooking(BookingRequest request) {
 
         Set<UUID> requestedRoomIds = new HashSet<>(request.getRoomIds());
@@ -61,7 +60,7 @@ public class BookingService {
 
         // cek bentrok jadwal untuk booking baru
         if (bookingRepository.existsOverlappingBooking(requestedRoomIds, request.getStartAt(), request.getEndAt())) {
-            throw new IllegalStateException("One or more selected rooms are already booked for the selected time range.");
+            throw new ResourceInUseException("One or more selected rooms are already booked for the selected time range.");
         }
 
         Booker booker = getOrCreateBooker(request.getBooker());
@@ -76,7 +75,7 @@ public class BookingService {
     }
 
     @ActiveOnly
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public BookingResponse updateBooking(UUID id, BookingRequest request) {
 
         Booking existingBooking = bookingRepository.findById(id)
@@ -89,7 +88,7 @@ public class BookingService {
 
         // cek bentrok jadwal dengan mengecualikan id booking ini sendiri
         if (bookingRepository.existsOverlappingBookingForUpdate(requestedRoomIds, id, request.getStartAt(), request.getEndAt())) {
-            throw new IllegalStateException("One or more selected rooms are already booked for the selected time range.");
+            throw new ResourceInUseException("One or more selected rooms are already booked for the selected time range.");
         }
 
         Booker booker = getOrCreateBooker(request.getBooker());
@@ -105,6 +104,19 @@ public class BookingService {
             existingBooking.setReminderSentAt(null);
         }
 
+        Booking updatedBooking = bookingRepository.saveAndFlush(existingBooking);
+
+        return bookingMapper.toResponse(updatedBooking);
+    }
+
+    @ActiveOnly
+    @Transactional
+    public BookingResponse cancelBooking(UUID id) {
+
+        Booking existingBooking = bookingRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found."));
+
+        existingBooking.setStatus(Booking.BookingStatus.CANCELLED);
         Booking updatedBooking = bookingRepository.saveAndFlush(existingBooking);
 
         return bookingMapper.toResponse(updatedBooking);
@@ -178,15 +190,22 @@ public class BookingService {
         }
     }
 
-    private Booker getOrCreateBooker(BookerRequest bookerRequest) {
-        return bookerRepository.findByEmailIgnoreCase(bookerRequest.getEmail())
+    private Booker getOrCreateBooker(BookerRequest request) {
+
+        String normalizedEmail = request.getEmail()
+                .trim()
+                .toLowerCase(Locale.ROOT);
+
+        return bookerRepository.findByEmailIgnoreCase(normalizedEmail)
                 .map(existingBooker -> {
-                    existingBooker.setName(bookerRequest.getName());
-                    existingBooker.setDepartment(bookerRequest.getDepartment());
+                    existingBooker.setEmail(normalizedEmail);
+                    existingBooker.setName(request.getName());
+                    existingBooker.setDepartment(request.getDepartment());
                     return bookerRepository.save(existingBooker);
                 })
                 .orElseGet(() -> {
-                    Booker newBooker = bookerMapper.toEntity(bookerRequest);
+                    Booker newBooker = bookerMapper.toEntity(request);
+                    newBooker.setEmail(normalizedEmail);
                     return bookerRepository.save(newBooker);
                 });
     }

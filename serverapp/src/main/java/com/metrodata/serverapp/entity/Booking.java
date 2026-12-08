@@ -89,6 +89,12 @@ public class Booking {
     @Column(name = "reminder_sent_at")
     private LocalDateTime reminderSentAt;
 
+    @Column(name = "reminder_claimed_at")
+    private LocalDateTime reminderClaimedAt;
+
+    @Column(name = "reminder_claim_token")
+    private UUID reminderClaimToken;
+
     @Builder.Default
     private boolean deleted = Boolean.FALSE;
 
